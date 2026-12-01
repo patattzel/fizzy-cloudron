@@ -2,13 +2,9 @@
 
 This repository packages Fizzy as a Cloudron 9.1 community app.
 
-Cloudron's current publishing guidance for third-party packages is:
+Cloudron distributes independently published packages through a public [version catalog](https://docs.cloudron.io/packaging/versions/). The catalog contains the metadata and a registry image reference for each release.
 
-- Do not expect publication in the official Cloudron App Store.
-- Keep package metadata in a public GitHub repository.
-- Publish installable versions through `CloudronVersions.json`.
-
-This repository keeps the package metadata alongside the application code, but uses the same community-package format.
+Fizzy retains 37signals’ [O'Saasy License](../LICENSE.md), including its restriction on offering a competing hosted service.
 
 ## Package layout
 
@@ -32,8 +28,6 @@ https://raw.githubusercontent.com/patattzel/fizzy-cloudron/refs/heads/main/Cloud
 
 3. Let Cloudron read the version catalog and install the latest published version.
 
-This package is not documented as an official Cloudron App Store app.
-
 ## Manual fallback
 
 If you need a direct image install instead of the community package source flow, use the moving stable image:
@@ -49,13 +43,13 @@ cloudron update --image ghcr.io/patattzel/fizzy-cloudron:stable --app fizzy.your
 ```
 
 The manual image flow is secondary. The authoritative package metadata remains `CloudronManifest.json` plus `CloudronVersions.json`.
-Use `stable` or an explicit package version such as `ghcr.io/patattzel/fizzy-cloudron:1.2.5`. Do not use `latest`.
+Use `stable` or a published package version.
 
 ## Runtime configuration
 
 ### Networking
 
-- The container listens on port `3000`.
+- Thruster listens on port `3000` and proxies to Puma on loopback port `3001`. Cloudron terminates TLS.
 - The package health check path is `/up`.
 - `APP_HOST` defaults from `CLOUDRON_APP_DOMAIN`.
 - `APP_ORIGIN` defaults from `CLOUDRON_APP_ORIGIN`.
@@ -71,11 +65,7 @@ Use `stable` or an explicit package version such as `ghcr.io/patattzel/fizzy-clo
 - `CLOUDRON_MYSQL_USERNAME` -> `MYSQL_USER`
 - `CLOUDRON_MYSQL_PASSWORD` -> `MYSQL_PASSWORD`
 
-The entrypoint prepares the primary schema, seeds the secondary Solid Queue/Cache/Cable schemas into Cloudron’s single MySQL database when needed, and then runs:
-
-- `bundle exec rails db:prepare`
-- `bundle exec rails db:migrate`
-- `bundle exec rails db:migrate:cable db:migrate:queue db:migrate:cache`
+The entrypoint prepares the primary schema and initializes the Solid Queue, Cache and Cable schemas on first boot. It runs the queue migrations on upgrades as well, including the batch migration introduced by the current upstream release.
 
 ### Mail
 
@@ -96,14 +86,14 @@ Cloudron mounts `/app/data`. The container keeps runtime state there:
 
 - `storage` -> `/app/data/storage`
 - `tmp` -> `/app/data/tmp`
-- `log` -> `/app/data/log`
+- Cloudron captures logs from standard output. Set `LOG_FILE` or `LOG_DIR` under `/app/data` to enable an additional file log.
 - `SECRET_KEY_BASE` in `/app/data/secret_key_base`
 - VAPID keys in `/app/data/vapid.keys`
 - signup toggle in `/app/data/allow_signups`
 
 ### Secrets and first boot
 
-- `SECRET_KEY_BASE` is generated on first boot if not set.
+- `SECRET_KEY_BASE` is generated on first boot if not set. Keep the existing key when upgrading. Fizzy derives its API token hashing key from this value unless `OAUTH_TOKEN_PEPPER` is set. See the [upstream Docker guide](docker-deployment.md#secret-key-base).
 - `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are generated on first boot if not set.
 - `SOLID_QUEUE_IN_PUMA=1` is enabled by default so background jobs run with Puma.
 - `JOB_CONCURRENCY=1` keeps the default Solid Queue process count suitable for a 2 GB Cloudron container; override it for larger installations.
@@ -122,18 +112,12 @@ The change takes effect on the next request. Set it back to `true` to re-enable 
 
 ## Maintainer release process
 
-Community package releases are driven by both metadata files.
+1. Bump `version` in `CloudronManifest.json` and set `upstreamVersion` to the Fizzy release tag. Keep the manifest image on `stable`.
+2. Add the version with `cloudron versions add --image ghcr.io/patattzel/fizzy-cloudron:<version>`. Run `cloudron versions verify` and commit the manifest and catalog. Keep earlier published entries intact.
+3. Push the matching tag `v<version>` on the release commit. The [publish workflow](../.github/workflows/publish-image.yml) builds the Cloudron image for amd64 and arm64 and publishes the versioned and `stable` tags.
+4. Once `docker buildx imagetools inspect ghcr.io/patattzel/fizzy-cloudron:<version>` shows both platforms, merge or push the release commit to `main` so the public catalog advertises the installable image.
 
-1. Update `CloudronManifest.json`.
-2. Bump `version`.
-3. Keep `dockerImage` set to `ghcr.io/patattzel/fizzy-cloudron:stable`.
-4. Add or update the matching immutable version entry in `CloudronVersions.json`.
-5. Set the version entry's embedded manifest `dockerImage` to `ghcr.io/patattzel/fizzy-cloudron:<version>`.
-6. Commit the changes.
-7. Push to `main` to validate metadata and publish the moving `stable` image.
-8. Push a matching Git tag `v<version>` to publish the immutable version tag and refresh `stable`.
-
-The publish automation lives in [`../.github/workflows/publish-image.yml`](../.github/workflows/publish-image.yml). The fork’s OSS CI validates the underlying application code; Basecamp’s private SaaS job is intentionally not run here.
+The [Cloudron publishing guide](https://docs.cloudron.io/packaging/publishing/) describes publishing and revoking versions. The fork runs OSS tests on pull requests. Its SaaS workflow requires private credentials and runs manually.
 
 ## Local development
 

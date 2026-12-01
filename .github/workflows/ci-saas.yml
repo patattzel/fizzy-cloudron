@@ -1,8 +1,7 @@
 name: CI (SaaS, manual only)
 
 on:
-  # This fork depends on Basecamp's private queenbee-plugin for SaaS tests.
-  # Keep this workflow manual unless valid private repo credentials are available.
+  # This fork requires private Basecamp credentials for SaaS tests.
   workflow_dispatch:
 
 permissions:
@@ -11,12 +10,12 @@ permissions:
 jobs:
   test_oss:
     name: Test (OSS)
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     with:
       saas: false
   test_saas:
     name: Test (SaaS)
-    uses: ./.github/workflows/test.yml
+    uses: $/.github/workflows/test.yml
     with:
       saas: true
     secrets:

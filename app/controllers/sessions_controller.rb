@@ -14,7 +14,7 @@ class SessionsController < ApplicationController
   def create
     if identity = Identity.find_by(email_address: email_address)
       sign_in identity
-    elsif Account.accepting_signups?
+    elsif SignupToggle.allowed? && Account.accepting_signups?
       sign_up
     else
       redirect_to_fake_session_magic_link email_address
@@ -36,7 +36,7 @@ class SessionsController < ApplicationController
         identity.send_magic_link
       else
         signup = Signup.new(email_address: email_address)
-        signup.create_identity if signup.valid?(:identity_creation) && Account.accepting_signups?
+        signup.create_identity if signup.valid?(:identity_creation) && SignupToggle.allowed? && Account.accepting_signups?
       end
     end
 

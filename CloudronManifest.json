@@ -4,7 +4,7 @@
   "author": "37signals",
   "description": "Fizzy is a collaborative kanban-style project management app for planning, discussing, and shipping work.",
   "tagline": "Plan, discuss, and deliver work together.",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "website": "https://fizzy.do",
   "contactEmail": "patattzel@users.noreply.github.com",
   "forumUrl": "https://github.com/patattzel/fizzy-cloudron/issues",
@@ -27,8 +27,12 @@
     "collaboration"
   ],
   "mediaLinks": [
-    "https://raw.githubusercontent.com/patattzel/fizzy-cloudron/main/public/app-icon.png"
+    "https://www.fizzy.do/assets/images/board.png"
   ],
-  "changelog": "Sync with Basecamp Fizzy through 1476c215d, upgrade Ruby to 3.4.8, and preserve Cloudron runtime compatibility",
-  "postInstallMessage": "Fizzy is ready. Open the app URL to create the first account, then review docs/cloudron.md in this repository for runtime configuration and release details."
+  "changelog": "Update to Basecamp Fizzy fizzy@901e6df (2026-11-30), Ruby 4.0.10, and mysql2. Includes the Solid Queue batch migration and aligns the HTTP listener with the Cloudron manifest.",
+  "postInstallMessage": "Open the app URL to create your first account. Fizzy sends sign-in codes using Cloudron's outgoing email service. See the [Cloudron guide](https://github.com/patattzel/fizzy-cloudron/blob/main/docs/cloudron.md) for configuration.",
+  "upstreamVersion": "fizzy@901e6df",
+  "iconUrl": "https://raw.githubusercontent.com/patattzel/fizzy-cloudron/main/public/app-icon.png",
+  "packagerName": "patattzel",
+  "packagerUrl": "https://github.com/patattzel/fizzy-cloudron"
 }

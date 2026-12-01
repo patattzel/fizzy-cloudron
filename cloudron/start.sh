@@ -5,7 +5,8 @@ cd /app/code
 
 export RAILS_ENV="${RAILS_ENV:-production}"
 export NODE_ENV="${NODE_ENV:-production}"
-export PORT="${PORT:-3000}"
+export THRUSTER_HTTP_PORT="${PORT:-3000}"
+export THRUSTER_TARGET_PORT="${THRUSTER_TARGET_PORT:-3001}"
 export DATABASE_ADAPTER="${DATABASE_ADAPTER:-mysql}"
 export RAILS_SERVE_STATIC_FILES="${RAILS_SERVE_STATIC_FILES:-1}"
 export RAILS_LOG_TO_STDOUT="${RAILS_LOG_TO_STDOUT:-1}"
@@ -133,11 +134,11 @@ fi
 # Ensure persistent storage is used for uploads, tmp data, logs, and cache.
 mkdir -p /app/data "${STORAGE_PATH}" "${TMPDIR}" /app/data/log "${BOOTSNAP_CACHE_DIR}"
 mkdir -p "${TMPDIR}/pids" "${STORAGE_PATH}/${RAILS_ENV}/files"
-chown -R "${APP_USER}:${APP_USER}" /app/data
 
 # Clear any stale cache and PID files before boot.
 rm -rf "${TMPDIR}/cache" "${PIDFILE}"
 mkdir -p "${TMPDIR}/cache"
+chown -R "${APP_USER}:${APP_USER}" /app/data
 
 # Persist the signup toggle flag so it can be changed outside the container.
 if [ ! -f "${SIGNUPS_FLAG_PATH}" ]; then
@@ -146,11 +147,13 @@ if [ ! -f "${SIGNUPS_FLAG_PATH}" ]; then
 fi
 
 # Persist and generate secrets if they are not provided externally.
+previous_umask="$(umask)"
+umask 077
 if [ -z "${SECRET_KEY_BASE:-}" ]; then
   if [ ! -f /app/data/secret_key_base ]; then
     gosu "${APP_USER}":"${APP_USER}" bundle exec ruby -e "require 'securerandom'; File.write('/app/data/secret_key_base', SecureRandom.hex(64))"
-    chown "${APP_USER}:${APP_USER}" /app/data/secret_key_base
   fi
+  chmod 600 /app/data/secret_key_base
   SECRET_KEY_BASE="$(cat /app/data/secret_key_base)"
   export SECRET_KEY_BASE
 fi
@@ -164,26 +167,16 @@ fi
 if [ -z "${VAPID_PUBLIC_KEY:-}" ]; then
   if [ ! -f /app/data/vapid.keys ]; then
     gosu "${APP_USER}":"${APP_USER}" bundle exec ruby -e "require 'web-push'; key = WebPush.generate_key; File.write('/app/data/vapid.keys', \"PUBLIC=#{key.public_key}\nPRIVATE=#{key.private_key}\n\")"
-    chown "${APP_USER}:${APP_USER}" /app/data/vapid.keys
   fi
+  chmod 600 /app/data/vapid.keys
   export VAPID_PUBLIC_KEY="${VAPID_PUBLIC_KEY:-$(grep '^PUBLIC=' /app/data/vapid.keys | cut -d= -f2)}"
   export VAPID_PRIVATE_KEY="${VAPID_PRIVATE_KEY:-$(grep '^PRIVATE=' /app/data/vapid.keys | cut -d= -f2)}"
 fi
 
-# Prepare the databases (primary + secondary schemas) and start the app.
+umask "${previous_umask}"
+
+if [ "${DATABASE_ADAPTER}" = mysql ] && [ -n "${MYSQL_DATABASE:-}" ]; then
+  gosu "${APP_USER}":"${APP_USER}" bundle exec rails runner cloudron/prepare_shared_database.rb
+fi
 gosu "${APP_USER}":"${APP_USER}" bundle exec rails db:prepare
-# When Cloudron uses a single MySQL database, db:prepare loads only db/schema.rb.
-# Seed the secondary schemas into that same database on fresh installs.
-if [ -z "${MYSQL_QUEUE_DATABASE:-}" ] || [ "${MYSQL_QUEUE_DATABASE}" = "${MYSQL_DATABASE:-}" ]; then
-  gosu "${APP_USER}":"${APP_USER}" bundle exec rails runner "load Rails.root.join('db/queue_schema.rb') unless ActiveRecord::Base.connection.data_source_exists?('solid_queue_recurring_tasks')"
-fi
-if [ -z "${MYSQL_CABLE_DATABASE:-}" ] || [ "${MYSQL_CABLE_DATABASE}" = "${MYSQL_DATABASE:-}" ]; then
-  gosu "${APP_USER}":"${APP_USER}" bundle exec rails runner "load Rails.root.join('db/cable_schema.rb') unless ActiveRecord::Base.connection.data_source_exists?('solid_cable_messages')"
-fi
-if [ -z "${MYSQL_CACHE_DATABASE:-}" ] || [ "${MYSQL_CACHE_DATABASE}" = "${MYSQL_DATABASE:-}" ]; then
-  gosu "${APP_USER}":"${APP_USER}" bundle exec rails runner "load Rails.root.join('db/cache_schema.rb') unless ActiveRecord::Base.connection.data_source_exists?('solid_cache_entries')"
-fi
-# db:prepare loads schema on first boot but can skip newer migrations; ensure they run.
-gosu "${APP_USER}":"${APP_USER}" bundle exec rails db:migrate
-gosu "${APP_USER}":"${APP_USER}" bundle exec rails db:migrate:cable db:migrate:queue db:migrate:cache
-exec gosu "${APP_USER}":"${APP_USER}" ./bin/thrust ./bin/rails server -b 0.0.0.0 -p "${PORT}"
+exec gosu "${APP_USER}":"${APP_USER}" ./bin/thrust ./bin/rails server -b 127.0.0.1 -p "${THRUSTER_TARGET_PORT}"

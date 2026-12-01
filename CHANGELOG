@@ -2,6 +2,13 @@
 
 This repository tracks Cloudron packaging changes for Fizzy.
 
+## v1.2.6
+
+- Sync Basecamp Fizzy with release `fizzy@901e6df` (2026-11-30).
+- Build with Ruby 4.0.10 and mysql2. Migrate the Solid Queue batch tables in Cloudron's shared MySQL database.
+- Serve HTTP through Thruster on the Cloudron manifest port and capture logs through Cloudron.
+- Include package and upstream version metadata in the Community Apps catalog.
+
 ## v1.2.5
 
 - Sync Basecamp Fizzy through upstream commit `1476c215d` (2026-07-22).
